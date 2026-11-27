@@ -1,85 +1,49 @@
-# MatchaRegex - Log File Search & Analysis
+# MatchaRegex – Log File Search & Analysis
 
 MatchaRegex is a desktop application for searching log files with regular expressions and turning the matches into clean tabular data. Named capture groups become table columns, and results can be filtered, counted and exported to Excel or CSV. The UI is built with PySide6.
 
+This version merges **MatchaRegex** (search engine, UI) and **Glint / LogAnalyzer** (curated pattern profiles, block-merge rows, custom event separators, keyword filter, timestamp normalisation, profile editor) into one app.
+
 ![app-logo](docs/images/matcha-latte-logo.png)
-
-## Screenshots
-
-![App](docs/images/app.png)
 
 ## Features
 
 - **Folder & file patterns** – search a folder with comma-separated glob patterns (`*.log, *.txt`, recursive `**/*.log`). Without a pattern, every file in the folder is searched. Binary files are skipped automatically.
-- **Named groups → columns** – `(?P<user>\w+)` becomes a `user` column. Every row also contains `File`, `Line`, `Column` and `Pattern`; patterns without named groups fill a `Match` column.
-- **Segmentation modes** – decide which text a pattern sees at once:
+- **Named groups → columns** – `(?P<user>\w+)` becomes a `user` column. Groups named like a metadata column (`File`, `Line`, …) are renamed (`File (group)`), so nothing is overwritten.
+- **Segmentation** – decides which text a pattern sees at once:
   - `Line` – every line on its own.
-  - `Timestamp` – multi-line log entries starting with `HH:MM:SS`.
+  - `Timestamp` – multi-line log entries starting with a date or time (`12:00:00`, `2024-05-01 12:00:00`, `01.05.2024`, `[2024-05-01T12:00:00]`, `May  1 12:00:00`, `01/May/2024:12:00:00`). Indented lines always continue the current entry.
   - `Exception` – Java/Python exception headers with their stack trace.
+  - `Custom` – a new entry starts at every line matching your **separator regex**, e.g. `^.*?\[(?P<time>\d{2}/\w{3}/\d{4}:…)` for Jasper access logs. Named groups of the separator become columns of every row of that entry.
   - `Auto` – detected from the first 100 lines of each file.
+- **Row modes**
+  - *One row per match* – every match of every pattern is a row with `File`, `Line`, `Column`, `Pattern`.
+  - *One row per event block* – all patterns are combined into **one record per log entry**; for each column the first non-empty value wins (separator groups first, then patterns in list order). Ideal for multi-line Lobster/Jasper errors: SQL statement, error and `Caused by` end up in one row.
+- **Keyword pre-filter** – entries that don't contain the keyword (case-insensitive) are skipped before any regex runs.
+- **Normalised timestamps** – optional `DateTime` column (`YYYY-MM-DD HH:MM:SS`) from a group named `time`, `timestamp`, `datetime` or `date`. A bare time gets its date from the file name (`2026_03_30.log`) or the file's modification date. English and German month names are understood.
 - **Multiline search** – searches each file as a whole, so patterns can span any number of lines (files over 256 MB fall back to segments).
+- **Robust reading** – UTF-8, UTF-8/UTF-16 with BOM, latin-1 fallback. An unreadable file is reported in the output and the search continues.
 - **Live results & Stop** – matches appear while the search runs. Searches run in separate worker processes, so the window stays responsive and *Stop Search* works even if a pattern gets stuck in catastrophic backtracking.
-- **Parallel processing** – optionally search with multiple processes (half of the CPU cores).
-- **Row limit** – stop after a maximum number of matches.
-- **Filter & sort** – filter the results table across all columns and sort by any column.
-- **Count occurrences** – count how often each value of a column occurs per file.
-- **Export** – Excel (`.xlsx`, formatted table) or CSV (comma or semicolon separated, UTF-8 with BOM). Exports contain exactly the filtered and sorted rows you see. Cell content is never turned into Excel formulas.
-- **Encoding detection** – UTF-8, UTF-8/UTF-16 with BOM, and latin-1 fallback.
+- **Parallel processing** – optionally search with multiple processes (half of the CPU cores). Results still arrive in file order.
+- **Row limit, filter, sort, count occurrences.**
+- **Export** – Excel (`.xlsx`, formatted table) or CSV (comma or semicolon, UTF-8 with BOM). Exports contain exactly the filtered and sorted rows you see. Values are written as text (IDs like `00123` keep their zeros) and never turned into Excel formulas.
 - **Regex builder** – generate a regex from a sample string (IP, email, date, UUID, URL, …).
-- **Pattern presets** – save pattern sets, manage them in the *Regex Expression Manager*, and import pattern profiles from JSON.
+- **Pattern profiles** – load, save, import and edit named pattern sets together with their search settings (see below).
 
 ## Getting Started
 
-### Prerequisites
-
-- Python 3.13+
-- [uv](https://docs.astral.sh/uv/) (recommended) or pip
-
-Runtime dependencies are [PySide6](https://pypi.org/project/PySide6-Essentials/) and [XlsxWriter](https://pypi.org/project/XlsxWriter/), declared in `pyproject.toml`.
-
-### Installation
+Requires Python 3.13+ and [uv](https://docs.astral.sh/uv/).
 
 ```sh
-git clone https://github.com/yourusername/MatchaRegex.git
-cd MatchaRegex
 uv sync
-```
-
-Without uv: `python -m venv .venv`, activate it, then `pip install pyside6-essentials xlsxwriter`.
-
-### Run
-
-```sh
 uv run src/main.py
 ```
 
-## Building a Standalone Executable (Windows)
+Without uv: `python -m venv .venv`, activate it, `pip install pyside6-essentials xlsxwriter`, then `python src/main.py`.
 
-The app is compiled with [Nuitka](https://nuitka.net/) (installed as a dev dependency by `uv sync`):
+Run the tests with `uv run pytest`.
 
-```powershell
-.\build.ps1 -Clean
-```
-
-The result is `build\main.dist\MatchaRegex.exe`. Distribute the whole `main.dist` folder.
-
-| Option | Effect |
-| --- | --- |
-| `-Clean` | Remove the previous build output first |
-| `-IncludeConfig` | Ship your local `src\config` (saved presets) with the build |
-| `-Console` | Keep a console window open for debugging |
-
-If no C compiler (Visual Studio Build Tools) is installed, Nuitka downloads one automatically on the first build.
-
-## Alternative Layout (preview)
-
-An alternative, redesigned layout is available next to the classic one. Switch with **View → Alternative Layout** (the app offers to restart), or start it once with:
-
-```sh
-uv run src/main.py --alt-ui      # --classic-ui forces the classic layout
-```
-
-It uses a card-based layout with a sidebar for patterns and options, a source bar with the primary *Start Search* action, an empty state, a live row counter, and a collapsible output panel. Keyboard shortcuts:
+### Keyboard shortcuts
 
 | Shortcut | Action |
 | --- | --- |
@@ -88,64 +52,94 @@ It uses a card-based layout with a sidebar for patterns and options, a source ba
 | `Ctrl+L` | Focus regex input (`Enter` adds the pattern) |
 | `Ctrl+F` | Filter results |
 | `Ctrl+E` | Export |
+| `Ctrl+P` | Edit profiles |
+| `Ctrl+Shift+S` | Save active patterns as profile |
 | `Del` | Remove selected pattern |
 
-Each layout remembers its own window size and splitter positions.
+Window size, splitter positions, the last folder, file patterns and search options are remembered.
 
-## Usage
+## Pattern Profiles
 
-1. **Select folder** – *Browse* or paste a folder path. The status bar shows how many files match.
-2. **File patterns** – optionally enter patterns such as `*.log,*.txt`.
-3. **Build patterns** – type a regex, or convert a sample string, then *Add* it to the list. Invalid patterns are rejected immediately.
-4. **Options** – choose the segmentation mode, multiline search, parallel processing and row limit.
-5. **Start Search** – results stream into the table. Click the same button again to stop.
-6. **Analyse** – filter, sort, or count occurrences of a column.
-7. **Export** – choose Excel or CSV in the save dialog.
+A profile is a named set of patterns **plus** the settings they need (segmentation, separator, row mode). All profiles live in one JSON file, created on first start from the bundled [`src/patterns/default_profiles.json`](src/patterns/default_profiles.json) (Glint's curated Lobster/Jasper/HTTP patterns and the old MatchaRegex presets):
 
-## Pattern Profile JSON
+- **Normally** in your user folder: `%APPDATA%\MatchaRegex\profiles.json` on Windows (`~/.config/MatchaRegex/` on Linux, `~/Library/Application Support/MatchaRegex/` on macOS). Rebuilding or replacing the app never touches it, and the app works from a read-only install location.
+- **Portable mode**: if `config/profiles.json` exists next to the app (`src/config/` when running from source, or a build made with `-IncludeConfig`), that file is used instead.
 
-*Autofill → Import Pattern Profile JSON* loads every string value whose key contains `pattern`:
+Delete your library file to reset it to the defaults on the next start.
+
+- **Profiles menu** – click a profile to load it (replace or append to the active patterns).
+- **Save Active Patterns as Profile…** – stores the active list and the current options.
+- **Edit Profiles (JSON)…** – a form-based editor for the JSON file: add, duplicate, rename, reorder; live regex validation with error markers; preview of the columns a profile produces; Revert, Reload, *Open JSON* in your text editor, *Load into Search*. Saving is atomic, keeps a `.bak`, and refuses to silently overwrite a file that was changed on disk in the meantime.
+- **Import Profiles from JSON…** – copies profiles from another file into your library.
+
+### Format
 
 ```json
 {
-  "default_profile": "errors",
-  "base_patterns": { "header_pattern": "Error-log for '(?P<profile>[^']+)'" },
-  "profiles": {
-    "errors": { "caused_by_pattern": "^\\s*Caused by:\\s*(?P<cause>.*)" }
+  "lobster_sql_errors": {
+    "mode": "block",
+    "base": {
+      "segmentation": "Custom",
+      "separator": "^(?P<time>\\d{2}:\\d{2}:\\d{2})"
+    },
+    "patterns": {
+      "sql": "(?s)exception on sql statement:\\s*(?P<sql_query>.+?)\\s*\\(transformed to",
+      "cause": "Caused by:\\s*(?P<caused_by>[^\\n]*)",
+      "socket": { "regex": "Connection reset by peer", "header": "Error" }
+    }
   }
 }
 ```
 
-Imported profiles are saved as presets in `src/config/config.json`.
+| Key | Meaning |
+| --- | --- |
+| `mode` | `match` (one row per match) or `block` (one merged row per event block) |
+| `base.segmentation` | `Auto`, `Timestamp`, `Exception`, `Line` or `Custom` |
+| `base.separator` | Separator regex for `Custom` segmentation |
+| `patterns` | Name → regex, or `{"regex", "header"}`. `header` names the column for a pattern without named groups (default `Match`). Order matters in block mode. |
+
+Patterns are compiled with `MULTILINE`; start a pattern with `(?s)` to let `.` match line breaks. Unknown keys are preserved when the editor saves.
+
+The importer also reads the old formats:
+
+| Old format | Becomes |
+| --- | --- |
+| Glint `patterns.json` (`base.separator` + `patterns`, no `mode`) | block mode, `Custom` segmentation; patterns get `(?s)` because Glint compiled with `DOTALL` |
+| MatchaRegex profile JSON (`base_patterns` / `profiles`) | match mode, `Auto`; every string whose key contains `pattern` |
+| MatchaRegex `config.json` presets (`custom_regex_autofill`) | match mode, `Auto`, one profile per preset |
+
+## Building a Standalone Executable (Windows)
+
+```powershell
+.\build.ps1 -Clean
+```
+
+The result is `build\main.dist\MatchaRegex.exe`; distribute the whole `main.dist` folder. Options: `-Clean`, `-IncludeConfig` (ship your local `src\config\profiles.json`; the build then runs in portable mode), `-Console` (keep a console window for debugging).
 
 ## Project Structure
 
 ```text
 src/
-├── main.py                  # Entry point
-├── app.py                   # Main window
-├── app_paths.py             # File locations (source and compiled build)
-├── core/
-│   ├── search/engine.py     # Regex search engine (pure Python, runs in worker processes)
-│   ├── search/segmenters.py # Streaming Line/Timestamp/Exception segmentation
-│   ├── models/              # Qt table model for results
-│   ├── analysis/            # Count occurrences
-│   └── patterns/            # Regex builder, pattern profiles
-├── services/
-│   ├── workers/             # Search thread + generic thread-pool worker
-│   ├── export/              # CSV / Excel export
-│   ├── config/              # JSON config handler
-│   └── mixins/, utils/      # Signal wiring, helpers
-└── gui/                     # Generated UI, dialogs, assets
+├── main.py                     # Entry point
+├── app_paths.py                # File locations (source and compiled build)
+├── patterns/default_profiles.json
+├── core/                       # Pure Python, no Qt
+│   ├── search/engine.py        # Search engine (worker processes, row modes, schema)
+│   ├── search/segmenters.py    # Streaming Line/Timestamp/Exception/Custom segmentation
+│   ├── search/timestamp.py     # DateTime normalisation
+│   ├── patterns/profiles.py    # Profile JSON format, validation, legacy import, atomic save
+│   ├── patterns/regex_builder.py
+│   ├── analysis/               # Count occurrences
+│   └── export/writers.py       # CSV / Excel writers
+└── gui/
+    ├── main_window.py          # Behaviour
+    ├── main_window_ui.py       # Layout (built in code)
+    ├── dialogs/                # Profile editor (dialog + model)
+    ├── workers.py              # Search thread, export task
+    ├── results_model.py, pattern_list_widget.py, widgets.py
+    └── assets/                 # Style sheet, images, icon
+tests/                          # pytest (engine, profiles, timestamps, editor, window smoke tests)
 ```
-
-## Contributing
-
-Contributions are welcome! Please open issues or submit pull requests for improvements.
-
-## License
-
-MIT License
 
 ## Acknowledgements
 

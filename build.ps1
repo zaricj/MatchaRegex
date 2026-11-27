@@ -10,7 +10,10 @@
     Delete the previous build output before building.
 
 .PARAMETER IncludeConfig
-    Ship the local src\config folder (saved regex presets) with the build.
+    Ship the local src\config folder (your profiles.json) with the build.
+    The build then runs in portable mode and keeps its profiles next to the
+    exe (the folder must be writable). Without it, the app stores profiles in
+    %APPDATA%\MatchaRegex\profiles.json, created from the bundled defaults.
 
 .PARAMETER Console
     Keep a console window attached (useful for debugging crashes).
@@ -29,7 +32,7 @@ $ErrorActionPreference = "Stop"
 Set-Location -Path $PSScriptRoot
 
 $AppName   = "MatchaRegex"
-$Version   = "1.0.0"
+$Version   = "2.0.0"
 $Entry     = "src\main.py"
 $Icon      = "src\gui\assets\icons\matcha-latte.ico"
 $OutputDir = "build"
@@ -76,6 +79,7 @@ $NuitkaArgs = @(
     # Runtime data loaded from disk (see src\app_paths.py)
     "--include-data-dir=src\gui\assets\styles=gui\assets\styles",
     "--include-data-dir=src\gui\assets\images=gui\assets\images",
+    "--include-data-dir=src\patterns=patterns",
     "--include-data-files=$Icon=gui\assets\icons\matcha-latte.ico"
 )
 
